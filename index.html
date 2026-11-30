@@ -548,6 +548,8 @@ nav.bottom a{font-size:12px}
 .vote-res.kept{color:var(--yes)}
 .chip.vote-me{background:rgba(232,100,58,.16);color:var(--accent);flex:none}
 #npVote .vote-box{text-align:left}
+#myDispo{border-radius:12px;transition:box-shadow .4s,background .4s}
+#myDispo.dispo-flash{box-shadow:0 0 0 3px var(--accent);background:rgba(232,100,58,.08)}
 .w-only{display:none}
 .w-flex{display:none!important}
 .split-empty{color:var(--muted);text-align:center;padding:80px 20px}
@@ -872,7 +874,7 @@ nav.bottom a{font-size:12px}
 // ===== Configuration Supabase =====
 const SB_URL = 'https://gdwwolgxivucqzdkvqfl.supabase.co';
 const SB_KEY = 'sb_publishable_Wu-x56xJxZAzSJBj0UwDew_fcLMt6u1';
-const APP_VERSION = 48; // à augmenter à chaque mise en ligne, comme le cache de sw.js
+const APP_VERSION = 49; // à augmenter à chaque mise en ligne, comme le cache de sw.js
 // Toujours des réponses fraîches de la base : le navigateur ne doit jamais resservir une ancienne réponse (même une erreur)
 const db = supabase.createClient(SB_URL, SB_KEY, { global: { fetch: (url, opts) => fetch(url, { ...opts, cache: 'no-store' }) } });
 // Compte unique du groupe (le mot de passe n'est PAS dans le code, chacun le tape à la connexion)
@@ -1457,6 +1459,7 @@ async function start() {
   }
   // Ouverture depuis une notification : on la marque comme lue
   const nid = new URLSearchParams(location.search).get('nid');
+  if (new URLSearchParams(location.search).get('dispo')) { state.focusDispo = true; if (!nid) history.replaceState(null, '', location.pathname + location.hash); }
   if (nid) { history.replaceState(null, '', location.pathname + location.hash); markRead(nid); }
   route();
   updateBell();
@@ -1959,6 +1962,8 @@ async function rehearsalHtml(r, songs, allReh) {
   const mine = av.find(a => a.member === state.me);
   const idx = allReh.findIndex(x => x.id === r.id);
   const hasPrev = idx > 0, hasNext = idx >= 0 && idx < allReh.length - 1;
+  // Infos pour le bouton « Partager » (prêtes tout de suite : le partage doit suivre le toucher sans attendre)
+  (state.rehShare = state.rehShare || {})[r.id] = { date: r.date, time: r.time, place: r.place, missing: state.members.filter(m => !av.some(a => a.member === m)) };
 
   const html = `
     <a class="back" href="#/repetes">‹ Répètes</a>
@@ -1968,7 +1973,10 @@ async function rehearsalHtml(r, songs, allReh) {
     </p>
     <div class="row between wrap">
       <div class="row wrap" style="gap:8px"><span class="muted">${esc([r.time, r.place].filter(Boolean).join(' · ') || 'Heure et lieu à préciser')}</span></div>
-      <button class="btn-sm" data-act="toggle" data-target="editReh">Modifier</button>
+      <div class="row" style="gap:6px">
+        <button class="btn-sm" data-act="sharereh" data-id="${r.id}">Partager</button>
+        <button class="btn-sm" data-act="toggle" data-target="editReh">Modifier</button>
+      </div>
     </div>
     ${stateHtml(r)}
     <form id="editReh" class="card hidden" data-form="editReh" data-id="${r.id}" style="margin-top:12px">
@@ -1981,8 +1989,8 @@ async function rehearsalHtml(r, songs, allReh) {
       </div>
     </form>
 
-    <h3>Ma dispo</h3>
-    ${voteButtons(r.id, mine?.status)}
+    <div id="myDispo"><h3>Ma dispo</h3>
+    ${voteButtons(r.id, mine?.status)}</div>
 
     <h3>Dispos du groupe</h3>
     <div class="card">
@@ -2053,6 +2061,16 @@ async function viewRehearsal(id, $app = APP) {
   $app.innerHTML = swipeFrame('reh', prev ? prevId : '', next ? nextId : '', prev?.html, cur.html, next?.html);
   neutralizeSides(); // avant tout le reste : les voisines ne doivent garder aucun identifiant
   initSetlistSort();
+  // Arrivée par un lien partagé : on va droit à « Ma dispo »
+  if (state.focusDispo) {
+    state.focusDispo = false;
+    setTimeout(() => {
+      const d = document.getElementById('myDispo');
+      if (!d) return;
+      d.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      d.classList.add('dispo-flash'); setTimeout(() => d.classList.remove('dispo-flash'), 2600);
+    }, 150);
+  }
 }
 
 // Aller à la répète précédente / suivante
@@ -4175,6 +4193,19 @@ async function viewSettings() {
 
 // ===== Actions (clics) =====
 const actions = {
+  async sharereh(el) {
+    const r = state.rehShare && state.rehShare[el.dataset.id];
+    if (!r) return;
+    const url = location.origin + location.pathname + '?dispo=1#/repete/' + el.dataset.id;
+    const names = r.missing, who = names.length > 1 ? names.slice(0, -1).join(', ') + ' et ' + names[names.length - 1] : names[0];
+    const when = fmtDate(r.date, { weekday: 'long', day: 'numeric', month: 'short' }) + (r.time ? ' à ' + r.time : '') + (r.place ? ' · ' + r.place : '');
+    const text = `🎸 Répète ${when}\n` + (names.length ? `Il manque encore la réponse de ${who}. Tu viens ? ` : '') + `Réponds ici 👉 ${url}`;
+    if (navigator.share) {
+      try { await navigator.share({ text }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(text); toast('Message et lien copiés : colle-les dans ta conversation'); }
+    catch (e) { prompt('Copie ce message :', text); }
+  },
   async pick(el) {
     setMe(el.dataset.name); document.getElementById('meLabel').textContent = '👤 ' + state.me;
     route(); updateBell(); Push.sync();
