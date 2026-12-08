@@ -550,6 +550,14 @@ nav.bottom a{font-size:12px}
 #npVote .vote-box{text-align:left}
 #myDispo{border-radius:12px;transition:box-shadow .4s,background .4s}
 #myDispo.dispo-flash{box-shadow:0 0 0 3px var(--accent);background:rgba(232,100,58,.08)}
+.pub-btn{display:inline-flex;align-items:center;gap:6px;flex:none}
+.pub-btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}
+.pub-link{padding:10px 12px;border-radius:10px;background:var(--bg);border:1px solid var(--border);font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.pub-song{font-weight:700;margin:14px 0 4px}
+.pub-row{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--border);margin:0;cursor:pointer;font-weight:400}
+.pub-ver{display:block}
+.pub-stars{display:block;font-size:12px;color:var(--maybe)}
+.pub-stars.none{color:var(--muted)}
 .w-only{display:none}
 .w-flex{display:none!important}
 .split-empty{color:var(--muted);text-align:center;padding:80px 20px}
@@ -874,7 +882,7 @@ nav.bottom a{font-size:12px}
 // ===== Configuration Supabase =====
 const SB_URL = 'https://gdwwolgxivucqzdkvqfl.supabase.co';
 const SB_KEY = 'sb_publishable_Wu-x56xJxZAzSJBj0UwDew_fcLMt6u1';
-const APP_VERSION = 49; // à augmenter à chaque mise en ligne, comme le cache de sw.js
+const APP_VERSION = 50; // à augmenter à chaque mise en ligne, comme le cache de sw.js
 // Toujours des réponses fraîches de la base : le navigateur ne doit jamais resservir une ancienne réponse (même une erreur)
 const db = supabase.createClient(SB_URL, SB_KEY, { global: { fetch: (url, opts) => fetch(url, { ...opts, cache: 'no-store' }) } });
 // Compte unique du groupe (le mot de passe n'est PAS dans le code, chacun le tape à la connexion)
@@ -2460,7 +2468,10 @@ async function viewListen($app = APP) {
       <h2 style="margin:0">Écoute</h2>
       ${list.length ? `<button class="lall" data-act="lall" aria-label="Tout lire" title="Tout lire"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span class="lall-txt">Tout lire</span></button>` : ''}
     </div>
-    <p class="muted small" style="margin:0 0 10px">${nNew ? `<span class="lnew-count">${nNew} nouveauté${nNew > 1 ? 's' : ''} à écouter</span>` : 'Les démos, la plus récente en haut.'}</p>
+    <div class="row between" style="margin:0 0 10px;gap:10px">
+      <p class="muted small" style="margin:0">${nNew ? `<span class="lnew-count">${nNew} nouveauté${nNew > 1 ? 's' : ''} à écouter</span>` : 'Les démos, la plus récente en haut.'}</p>
+      <button class="btn-sm pub-btn" data-act="publicpage"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/></svg>Page publique</button>
+    </div>
     ${list.length ? `<div class="llist">${list.map((s, i) => {
       const older = s.recs.slice(1), open = Listen.open.has(s.id);
       return `<div class="lgroup${open ? ' open' : ''}">
@@ -4193,6 +4204,43 @@ async function viewSettings() {
 
 // ===== Actions (clics) =====
 const actions = {
+  // Page d'écoute publique : choisir les enregistrements visibles, voir les notes, partager le lien
+  async publicpage() {
+    const [songs, ratings] = await Promise.all([
+      q(db.from('songs').select('id,title,song_audio!song_audio_song_id_fkey(id,title,created_at,public)').order('title')),
+      q(db.from('public_ratings').select('audio_id,stars')),
+    ]);
+    const stat = {};
+    ratings.forEach(r => { const x = stat[r.audio_id] = stat[r.audio_id] || { n: 0, sum: 0 }; x.n++; x.sum += r.stars; });
+    const url = location.origin + location.pathname.replace(/index\.html$/, '') + 'ecoute.html';
+    const withAudio = songs.filter(s => (s.song_audio || []).length);
+    const nPub = withAudio.reduce((n, s) => n + s.song_audio.filter(a => a.public).length, 0);
+    Sheet.open('publicPage', `
+      <h2 style="margin:6px 0 6px">Page d'écoute publique</h2>
+      <p class="muted small" style="margin:0 0 12px">Une page à part, sans mot de passe, pour faire écouter des morceaux à des gens hors du groupe. Ils peuvent seulement écouter et mettre des étoiles : rien d'autre de l'app n'est visible.</p>
+      <div class="pub-link"><span>${esc(url)}</span></div>
+      <div class="row" style="gap:8px;margin:8px 0 4px">
+        <button type="button" class="btn-sm grow" data-act="pubshare" data-url="${esc(url)}">Partager le lien</button>
+        <a class="btn btn-sm grow" href="${esc(url)}" target="_blank" rel="noopener" style="text-align:center">Ouvrir</a>
+      </div>
+      <h3 style="margin-top:18px">Morceaux visibles (<span id="pubCount">${nPub}</span>)</h3>
+      ${withAudio.length ? withAudio.map(s => `
+        <div class="pub-song">${esc(s.title)}</div>
+        ${[...s.song_audio].sort((a, b) => (b.created_at || '').localeCompare(a.created_at || '')).map(a => {
+          const st = stat[a.id];
+          return `<label class="pub-row">
+            <span class="grow"><span class="pub-ver">${esc(a.title || 'Sans titre')}</span>
+              <span class="pub-stars${st ? '' : ' none'}">${st ? `★ ${(st.sum / st.n).toFixed(1).replace('.', ',')} · ${st.n} note${st.n > 1 ? 's' : ''}` : 'pas encore de note'}</span></span>
+            <input type="checkbox" class="switch" data-pub="${a.id}" ${a.public ? 'checked' : ''} aria-label="Visible sur la page publique">
+          </label>`;
+        }).join('')}`).join('') : '<div class="muted small">Aucun enregistrement pour l\'instant.</div>'}`,
+      `<button type="button" class="btn-accent grow" data-act="closesheet">Fermer</button>`);
+  },
+  async pubshare(el) {
+    const url = el.dataset.url, text = `🎧 Écoute nos morceaux et donne ta note : ${url}`;
+    if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(url); toast('Lien copié'); } catch (e) { prompt('Copie ce lien :', url); }
+  },
   async sharereh(el) {
     const r = state.rehShare && state.rehShare[el.dataset.id];
     if (!r) return;
@@ -4883,6 +4931,17 @@ if ('serviceWorker' in navigator) {
   });
 }
 window.addEventListener('hashchange', route);
+// Page publique : afficher / cacher un enregistrement
+document.addEventListener('change', async e => {
+  const id = e.target.dataset && e.target.dataset.pub;
+  if (!id) return;
+  lastLocalAction = Date.now();
+  try {
+    await q(db.from('song_audio').update({ public: e.target.checked }).eq('id', id));
+    const c = document.getElementById('pubCount'); if (c) c.textContent = document.querySelectorAll('#sheetBody [data-pub]:checked').length;
+    toast(e.target.checked ? 'Visible sur la page publique' : 'Caché de la page publique');
+  } catch (err) { e.target.checked = !e.target.checked; }
+});
 // Pendant qu'on choisit un fichier (galerie, explorateur), la page ne doit pas être redessinée
 document.addEventListener('click', e => {
   const t = e.target;
