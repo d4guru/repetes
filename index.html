@@ -558,6 +558,22 @@ nav.bottom a{font-size:12px}
 .pub-ver{display:block}
 .pub-stars{display:block;font-size:12px;color:var(--maybe)}
 .pub-stars.none{color:var(--muted)}
+
+.ltabs{margin:0 0 10px}
+.lrow-add{flex:none;width:34px;height:34px;min-height:0;padding:0;border-radius:50%;font-size:20px;line-height:1;color:var(--muted);background:transparent;border:1px solid var(--border)}
+.lver .lrow-add{width:30px;height:30px;font-size:18px}
+.pl-row{text-decoration:none;color:inherit}
+.pl-ico{flex:none;width:46px;height:46px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,rgba(232,100,58,.35),rgba(232,100,58,.08));color:var(--accent)}
+.pl-ico svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.pl-ico.big{width:64px;height:64px;border-radius:14px}
+.pl-ico.big svg{width:32px;height:32px}
+.pl-head{display:flex;align-items:center;gap:14px;margin:6px 0 14px}
+.pl-item{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--border)}
+.pl-item .lrow{min-height:60px;padding:8px 4px}
+.pl-item .drag-handle{padding:0 4px;color:var(--muted)}
+.pl-pick{display:flex;align-items:center;gap:10px;width:100%;margin-bottom:6px;text-align:left;padding:10px 12px}
+.pl-pick svg{width:20px;height:20px;fill:none;stroke:var(--accent);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.pl-pick.has{opacity:.55}
 .w-only{display:none}
 .w-flex{display:none!important}
 .split-empty{color:var(--muted);text-align:center;padding:80px 20px}
@@ -882,7 +898,7 @@ nav.bottom a{font-size:12px}
 // ===== Configuration Supabase =====
 const SB_URL = 'https://gdwwolgxivucqzdkvqfl.supabase.co';
 const SB_KEY = 'sb_publishable_Wu-x56xJxZAzSJBj0UwDew_fcLMt6u1';
-const APP_VERSION = 50; // à augmenter à chaque mise en ligne, comme le cache de sw.js
+const APP_VERSION = 51; // à augmenter à chaque mise en ligne, comme le cache de sw.js
 // Toujours des réponses fraîches de la base : le navigateur ne doit jamais resservir une ancienne réponse (même une erreur)
 const db = supabase.createClient(SB_URL, SB_KEY, { global: { fetch: (url, opts) => fetch(url, { ...opts, cache: 'no-store' }) } });
 // Compte unique du groupe (le mot de passe n'est PAS dans le code, chacun le tape à la connexion)
@@ -1193,7 +1209,7 @@ async function route() {
     else if (view === 'ecoute') await viewListen();
     else if (view === 'notifications') await viewNotifications();
     else await viewRehearsals();
-    if (view === 'ecoute' && id) openDemo(id); // lien d'une notification vers une démo
+    if (view === 'ecoute' && id && id !== 'playlists' && id !== 'pl') openDemo(id); // lien d'une notification vers une démo
   } catch (e) {
     $app.innerHTML = `<div class="empty">Impossible de charger les données.<br><br><button onclick="route()">Réessayer</button></div>`;
   }
@@ -2423,6 +2439,10 @@ function fmtAgo(ts) {
   return d.toLocaleDateString('fr-CH', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
 }
 async function viewListen($app = APP) {
+  // Sous-pages : liste des playlists, ou une playlist
+  const hp = location.hash.split('/');
+  if (hp[2] === 'playlists') return viewPlaylists($app);
+  if (hp[2] === 'pl' && hp[3]) return viewPlaylist($app, hp[3]);
   const [songs, heard] = await Promise.all([
     q(db.from('songs').select('id,title,cover_path,bpm,final_audio_id,proposal,song_votes(member,vote),song_audio!song_audio_song_id_fkey(id,title,path,created_at,added_by,audio_comments(count))')),
     q(db.from('audio_listens').select('audio_id').eq('member', state.me)),
@@ -2462,6 +2482,7 @@ async function viewListen($app = APP) {
       ${!ver && t.proposal === 'rejected' ? '<span class="chip">Écarté</span>' : ''}
       ${t.nComments ? `<span class="lrow-cm" title="${t.nComments} commentaire${t.nComments > 1 ? 's' : ''}">💬 ${t.nComments}</span>` : ''}
       <span class="lrow-new" title="Pas encore écoutée"></span>
+      <button class="lrow-add" data-act="pladd" data-id="${a.id}" aria-label="Ajouter à une playlist" title="Ajouter à une playlist">+</button>
     </div>`;
   $app.innerHTML = `
     <div class="row between" style="margin-bottom:6px">
@@ -2472,6 +2493,7 @@ async function viewListen($app = APP) {
       <p class="muted small" style="margin:0">${nNew ? `<span class="lnew-count">${nNew} nouveauté${nNew > 1 ? 's' : ''} à écouter</span>` : 'Les démos, la plus récente en haut.'}</p>
       <button class="btn-sm pub-btn" data-act="publicpage"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/></svg>Page publique</button>
     </div>
+    ${listenTabs('all')}
     ${list.length ? `<div class="llist">${list.map((s, i) => {
       const older = s.recs.slice(1), open = Listen.open.has(s.id);
       return `<div class="lgroup${open ? ' open' : ''}">
@@ -2499,6 +2521,107 @@ function openDemo(id) {
   }
   if (Np.isOpen) Np.renderText(); else openNowPlaying();
 }
+// ===== Playlists (partagées avec le groupe, une version précise par morceau) =====
+const listenTabs = on => `<div class="seg ltabs">
+  <button type="button" data-act="lview" data-h="#/ecoute" class="${on === 'all' ? 'on' : ''}">Tout</button>
+  <button type="button" data-act="lview" data-h="#/ecoute/playlists" class="${on === 'pl' ? 'on' : ''}">Playlists</button></div>`;
+const PL_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h11M4 11h11M4 16h7"/><path d="M17 17.5V8l4-1.2"/><circle cx="15.5" cy="17.5" r="2.2"/></svg>';
+function fmtTotal(sec) { const m = Math.round(sec / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; }
+async function viewPlaylists($app = APP) {
+  const pls = await q(db.from('playlists').select('*, playlist_items(id)').order('created_at', { ascending: false }));
+  $app.innerHTML = `
+    <div class="row between" style="margin-bottom:10px"><h2 style="margin:0">Écoute</h2>
+      <button class="btn-sm btn-accent" data-act="plnew">+ Playlist</button></div>
+    ${listenTabs('pl')}
+    ${pls.length ? `<div class="llist">${pls.map(p => `
+      <a class="lrow pl-row" href="#/ecoute/pl/${p.id}">
+        <span class="pl-ico">${PL_ICO}</span>
+        <div class="grow lrow-text"><div class="lrow-title"><span class="lrow-name">${esc(p.name)}</span></div>
+          <div class="muted small lrow-sub">${(p.playlist_items || []).length} morceau${(p.playlist_items || []).length > 1 ? 'x' : ''}${p.created_by ? ' · par ' + esc(p.created_by) : ''}${p.description ? ' · ' + esc(p.description) : ''}</div></div>
+        <span class="muted">›</span>
+      </a>`).join('')}</div>`
+    : `<div class="empty">Aucune playlist pour l'instant.<br>Crée la première avec « + Playlist ».</div>`}`;
+}
+async function viewPlaylist($app, id) {
+  const [pl, items] = await Promise.all([
+    q(db.from('playlists').select('*').eq('id', id).maybeSingle()),
+    q(db.from('playlist_items').select('id,position,added_by,song_audio(id,title,path,added_by,created_at,songs!song_audio_song_id_fkey(id,title,cover_path,bpm,final_audio_id))').eq('playlist_id', id).order('position').order('created_at')),
+  ]);
+  if (!pl) { $app.innerHTML = `<div class="empty">Cette playlist n'existe plus.<br><br><a class="btn" href="#/ecoute/playlists">Retour</a></div>`; return; }
+  const rows = items.filter(it => it.song_audio && it.song_audio.songs);
+  const urlOf = await signedUrls(rows.flatMap(it => [it.song_audio.path, it.song_audio.songs.cover_path]));
+  state.plQueue = rows.map(it => {
+    const a = it.song_audio, sg = a.songs;
+    return { songId: sg.id, audioId: a.id, title: sg.title, audioTitle: a.title || 'Sans titre', url: urlOf(a.path), cover: urlOf(sg.cover_path), bpm: sg.bpm,
+      addedBy: a.added_by, createdAt: a.created_at, isFinal: a.id === sg.final_audio_id };
+  });
+  state.plCur = pl;
+  $app.innerHTML = `
+    <a class="back" href="#/ecoute/playlists">‹ Playlists</a>
+    <div class="pl-head">
+      <span class="pl-ico big">${PL_ICO}</span>
+      <div class="grow" style="min-width:0">
+        <div class="row" style="gap:6px;align-items:center"><h2 style="margin:0" class="grow">${esc(pl.name)}</h2>
+          <button class="btn-sm btn-icon btn-ghost" data-act="plrename" aria-label="Renommer la playlist"><svg viewBox="0 0 24 24" class="ico-pen" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button></div>
+        ${pl.description ? `<div class="muted small">${esc(pl.description)}</div>` : ''}
+        <div class="muted small" style="margin-top:2px">${rows.length} morceau${rows.length > 1 ? 'x' : ''}<span id="plDur"></span>${pl.created_by ? ' · par ' + esc(pl.created_by) : ''}</div>
+      </div>
+      ${rows.length ? `<button class="lall" data-act="plplay" data-i="0" aria-label="Lire la playlist" title="Lire la playlist"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span class="lall-txt">Lire</span></button>` : ''}
+    </div>
+    <div class="llist" id="plItems">${rows.map((it, i) => {
+      const t = state.plQueue[i];
+      return `<div class="pl-item" data-id="${it.id}">
+        <span class="drag-handle" aria-label="Déplacer">☰</span>
+        <div class="lrow grow" data-act="plplay" data-i="${i}" data-audio="${t.audioId}">
+          ${coverThumb(t.title, t.cover, 42)}
+          <div class="grow lrow-text"><div class="lrow-title"><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><span class="lrow-name">${esc(t.title)}</span>${t.isFinal ? '<span class="chip final">Version finale</span>' : ''}</div>
+            <div class="muted small lrow-sub">${esc([t.audioTitle, t.addedBy].filter(Boolean).join(' · '))}</div></div>
+        </div>
+        <button class="btn-sm btn-icon btn-ghost" data-act="plremove" data-id="${it.id}" aria-label="Retirer de la playlist">✕</button>
+      </div>`;
+    }).join('')}</div>
+    ${rows.length ? '' : '<div class="empty" style="padding:24px 8px">Playlist vide. Ajoute des morceaux ci-dessous, ou avec le « + » sur chaque ligne de l\'onglet Tout.</div>'}
+    <button class="btn-sm full" style="margin-top:12px" data-act="pladdmany">+ Ajouter des morceaux</button>
+    <button class="btn-danger full" style="margin-top:22px" data-act="pldelete">Supprimer la playlist</button>`;
+  Player.highlight();
+  // Ordre : on glisse les morceaux par la poignée
+  const box = document.getElementById('plItems');
+  if (box && window.Sortable && rows.length > 1) Sortable.create(box, {
+    handle: '.drag-handle', animation: 150, fallbackTolerance: 3,
+    onEnd: async ev => {
+      if (ev.oldIndex === ev.newIndex) return;
+      const ids = [...box.querySelectorAll('.pl-item')].map(el => el.dataset.id);
+      lastLocalAction = Date.now();
+      await Promise.all(ids.map((iid, i) => q(db.from('playlist_items').update({ position: i }).eq('id', iid))));
+      lastLocalAction = Date.now();
+      toast('Ordre enregistré');
+      route();
+    },
+  });
+  // Durée totale : on lit seulement l'en-tête de chaque fichier
+  let total = 0, done = 0;
+  state.plQueue.forEach(t => {
+    const au = new Audio(); au.preload = 'metadata';
+    const fin = () => { done++; if (isFinite(au.duration)) total += au.duration; if (done === state.plQueue.length && total) { const el = document.getElementById('plDur'); if (el) el.textContent = ' · ' + fmtTotal(total); } };
+    au.addEventListener('loadedmetadata', fin, { once: true }); au.addEventListener('error', fin, { once: true });
+    au.src = t.url;
+  });
+}
+async function addToPlaylist(plId, audioIds) {
+  const cur = await q(db.from('playlist_items').select('audio_id,position').eq('playlist_id', plId));
+  const have = new Set(cur.map(x => x.audio_id));
+  let pos = cur.reduce((m, x) => Math.max(m, x.position + 1), 0);
+  const rows = audioIds.filter(a => !have.has(a)).map(a => ({ playlist_id: plId, audio_id: a, position: pos++, added_by: state.me }));
+  if (rows.length) await q(db.from('playlist_items').insert(rows));
+  return rows.length;
+}
+async function createPlaylist(name, description) {
+  const id = uuid();
+  await q(db.from('playlists').insert({ id, name, description: description || null, created_by: state.me }));
+  notify('song_new', 'Nouvelle playlist', `${state.me} a créé la playlist « ${name} »`, '#/ecoute/pl/' + id);
+  return id;
+}
+
 // Ouvre « En lecture » : à droite de la liste sur ordinateur, en plein écran sur téléphone
 function openNowPlaying() {
   if (isWide() && /^#\/ecoute/.test(location.hash)) Np.dock(); else Np.open();
@@ -4433,6 +4556,67 @@ const actions = {
     if (!cur || cur.songId !== id) Player.start(q0, 0, true);
     Np.open();
   },
+  lview(el) { go(el.dataset.h); },
+  plnew() {
+    Sheet.open('plNew', `<h2 style="margin:6px 0 12px">Nouvelle playlist</h2>
+      <label style="margin-top:0">Nom</label><input type="text" name="name" required maxlength="80" placeholder="ex. Set du concert" autocomplete="off">
+      <label>Description (facultatif)</label><input type="text" name="description" maxlength="200">`,
+      `<button type="button" class="btn-ghost grow" data-act="closesheet">Annuler</button><button type="submit" class="btn-accent grow">Créer</button>`);
+  },
+  plrename() {
+    const p = state.plCur; if (!p) return;
+    Sheet.open('plEdit', `<h2 style="margin:6px 0 12px">Modifier la playlist</h2><input type="hidden" name="id" value="${esc(p.id)}">
+      <label style="margin-top:0">Nom</label><input type="text" name="name" required maxlength="80" value="${esc(p.name)}">
+      <label>Description (facultatif)</label><input type="text" name="description" maxlength="200" value="${esc(p.description || '')}">`,
+      `<button type="button" class="btn-ghost grow" data-act="closesheet">Annuler</button><button type="submit" class="btn-accent grow">Enregistrer</button>`);
+  },
+  // « + » sur une ligne d'Écoute : choisir la playlist (ou en créer une)
+  async pladd(el) {
+    const audio = el.dataset.id;
+    const pls = await q(db.from('playlists').select('id,name,playlist_items(audio_id)').order('created_at', { ascending: false }));
+    Sheet.open('plPick', `<h2 style="margin:6px 0 12px">Ajouter à une playlist</h2>
+      <input type="hidden" name="audio" value="${esc(audio)}">
+      ${pls.map(p => { const has = (p.playlist_items || []).some(x => x.audio_id === audio); return `<button type="button" class="pl-pick${has ? ' has' : ''}" data-act="pladdto" data-pl="${p.id}" data-audio="${esc(audio)}" ${has ? 'disabled' : ''}>${PL_ICO}<span class="grow">${esc(p.name)}</span><span class="muted small">${has ? 'déjà dedans' : (p.playlist_items || []).length}</span></button>`; }).join('')}
+      <label>${pls.length ? 'Ou nouvelle playlist' : 'Nouvelle playlist'}</label><input type="text" name="newname" maxlength="80" placeholder="Nom de la playlist" autocomplete="off">`,
+      `<button type="button" class="btn-ghost grow" data-act="closesheet">Annuler</button><button type="submit" class="btn-accent grow">Créer et ajouter</button>`);
+  },
+  async pladdto(el) {
+    const n = await addToPlaylist(el.dataset.pl, [el.dataset.audio]);
+    Sheet.close(); toast(n ? 'Ajouté à la playlist' : 'Déjà dans la playlist');
+  },
+  // Depuis une playlist : choisir plusieurs morceaux et versions
+  async pladdmany() {
+    const p = state.plCur; if (!p) return;
+    const [songs, cur] = await Promise.all([
+      q(db.from('songs').select('id,title,final_audio_id,song_audio!song_audio_song_id_fkey(id,title,created_at)').order('title')),
+      q(db.from('playlist_items').select('audio_id').eq('playlist_id', p.id)),
+    ]);
+    const have = new Set(cur.map(x => x.audio_id));
+    const list = songs.filter(s => (s.song_audio || []).length);
+    Sheet.open('plAdd', `<h2 style="margin:6px 0 6px">Ajouter des morceaux</h2>
+      <p class="muted small" style="margin:0 0 8px">Coche les versions à ajouter à « ${esc(p.name)} ».</p>
+      <input type="hidden" name="pl" value="${esc(p.id)}">
+      ${list.map(s => `<div class="pub-song">${esc(s.title)}</div>${[...s.song_audio].sort((a, b) => (b.created_at || '').localeCompare(a.created_at || '')).map(a =>
+        `<label class="check"><input type="checkbox" name="audio" value="${a.id}" ${have.has(a.id) ? 'checked disabled' : ''}><span class="grow">${esc(a.title || 'Sans titre')}${a.id === s.final_audio_id ? ' <span class="chip final">Version finale</span>' : ''}${have.has(a.id) ? ' <span class="muted small">(déjà dedans)</span>' : ''}</span></label>`).join('')}`).join('') || '<div class="muted small">Aucun enregistrement.</div>'}`,
+      `<button type="button" class="btn-ghost grow" data-act="closesheet">Annuler</button><button type="submit" class="btn-accent grow">Ajouter</button>`);
+  },
+  plplay(el) {
+    const Q = state.plQueue || [], i = Number(el.dataset.i) || 0, cur = Player.queue[Player.i];
+    if (!Q.length) return;
+    if (!(cur && cur.audioId === Q[i].audioId && Player.queue.length === Q.length)) Player.start(Q, i);
+    openNowPlaying();
+  },
+  async plremove(el) {
+    lastLocalAction = Date.now();
+    await q(db.from('playlist_items').delete().eq('id', el.dataset.id));
+    route();
+  },
+  async pldelete() {
+    const p = state.plCur;
+    if (!p || !confirm(`Supprimer la playlist « ${p.name} » ? Les morceaux eux-mêmes ne sont pas supprimés.`)) return;
+    await q(db.from('playlists').delete().eq('id', p.id));
+    toast('Playlist supprimée'); go('#/ecoute/playlists');
+  },
   async songvote(el) { await castSongVote(el.dataset.id, el.dataset.v); route(); if (Np.isOpen) Np.renderVote(); },
   async propose(el) {
     if (!confirm('Soumettre ce morceau au vote du groupe ? Il passera dans « Propositions à voter » jusqu\'à la fin du vote.')) return;
@@ -4722,6 +4906,25 @@ document.addEventListener('submit', async e => {
       const song = document.getElementById('songTitle')?.textContent || '';
       afterSheet(null);
       notify('song_text', 'Nouvelle tablature', `${state.me} a ajouté la tablature « ${title} » (${isPdf ? 'PDF' : 'photo'}) à « ${song} »`, '#/morceau/' + songId, 'file:' + songId);
+    } else if (form.dataset.form === 'plNew') {
+      const name = (d.name || '').trim(); if (!name) return;
+      const id = await createPlaylist(name, (d.description || '').trim());
+      afterSheet('#/ecoute/pl/' + id);
+    } else if (form.dataset.form === 'plEdit') {
+      const name = (d.name || '').trim(); if (!name) return;
+      await q(db.from('playlists').update({ name, description: (d.description || '').trim() || null }).eq('id', d.id));
+      afterSheet(null);
+    } else if (form.dataset.form === 'plPick') {
+      const name = (d.newname || '').trim();
+      if (!name) { toast('Choisis une playlist ou donne un nom à la nouvelle'); return; }
+      const id = await createPlaylist(name, '');
+      await addToPlaylist(id, [d.audio]);
+      Sheet.close(); toast(`Ajouté à « ${name} »`);
+    } else if (form.dataset.form === 'plAdd') {
+      const ids = [...form.querySelectorAll('input[name=audio]:checked:not(:disabled)')].map(x => x.value);
+      const n = ids.length ? await addToPlaylist(d.pl, ids) : 0;
+      toast(n ? `${n} morceau${n > 1 ? 'x' : ''} ajouté${n > 1 ? 's' : ''}` : 'Rien de nouveau à ajouter');
+      afterSheet(null);
     } else if (form.dataset.form === 'taskForm') {
       const title = (d.title || '').trim();
       if (!title) { toast('Donne un titre à la tâche'); return; }
