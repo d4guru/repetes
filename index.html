@@ -9,6 +9,18 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Répètes">
 <title>Répètes</title>
+<!-- Aperçu affiché quand on partage un lien de l'app (WhatsApp, Messenger, SMS…) -->
+<meta name="description" content="Dis-nous si tu viens à la prochaine répète 🎸">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="7TONE">
+<meta property="og:title" content="7TONE · Répètes">
+<meta property="og:description" content="Dis-nous si tu viens à la prochaine répète 🎸">
+<meta property="og:url" content="https://d4guru.github.io/repetes/">
+<meta property="og:image" content="https://d4guru.github.io/repetes/og-repetes.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="7TONE · Répètes">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -898,7 +910,7 @@ nav.bottom a{font-size:12px}
 // ===== Configuration Supabase =====
 const SB_URL = 'https://gdwwolgxivucqzdkvqfl.supabase.co';
 const SB_KEY = 'sb_publishable_Wu-x56xJxZAzSJBj0UwDew_fcLMt6u1';
-const APP_VERSION = 51; // à augmenter à chaque mise en ligne, comme le cache de sw.js
+const APP_VERSION = 52; // à augmenter à chaque mise en ligne, comme le cache de sw.js
 // Toujours des réponses fraîches de la base : le navigateur ne doit jamais resservir une ancienne réponse (même une erreur)
 const db = supabase.createClient(SB_URL, SB_KEY, { global: { fetch: (url, opts) => fetch(url, { ...opts, cache: 'no-store' }) } });
 // Compte unique du groupe (le mot de passe n'est PAS dans le code, chacun le tape à la connexion)
